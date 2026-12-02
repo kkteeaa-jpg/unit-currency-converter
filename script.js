@@ -482,6 +482,11 @@ async function fetchDayRates(date, from) {//усі курси однієї ва�
 async function loadRateChart(from, to) {//графік 2: курс «з валюти» -> «в валюту» за останні дні
     if (!rateChart.ctx) return;
     const requestId = ++chartRequestId;
+    if (!(from in rates) || !(to in rates)) {//довжина й вага: курсу немає, графік лише для валют
+        if (chartTitle) chartTitle.textContent = 'Графік курсу доступний лише для валют';
+        drawChartMessage(rateChart, 'Оберіть категорію «Валюта», щоб побачити графік');
+        return;
+    } 
     if (chartTitle) chartTitle.textContent = `Курс ${from} → ${to} за останні ${CHART_DAYS} днів`;
 
     if (from === to) {
@@ -648,12 +653,16 @@ async function renderHistoryDetailView(params) {// «/history/:id» - детал
     }
 
     const rate = item.amount ? item.result / item.amount : 0;//курс, за яким виконано операцію
+    const category = item.category || 'currency';//старі записи (до конвертації одиниць) - валютні
+    const isCurrency = category === 'currency';
+    const categoryNames = { currency: 'Валюта', length: 'Довжина', weight: 'Вага' };
     const fields = [//поля запису: from, to, amount, result, timestamp (+ обчислений курс)
-        ['З валюти', item.from],
-        ['У валюту', item.to],
+        ['Тип', categoryNames[category]],
+        [isCurrency ? 'З валюти' : 'З одиниці', item.from],
+        [isCurrency ? 'У валюту' : 'В одиницю', item.to],
         ['Сума', `${item.amount} ${item.from}`],
         ['Результат', `${item.result} ${item.to}`],
-        ['Курс', `1 ${item.from} = ${rate.toFixed(4)} ${item.to}`],
+        [isCurrency ? 'Курс' : 'Співвідношення', `1 ${item.from} = ${isCurrency ? rate.toFixed(4) : parseFloat(rate.toPrecision(6))} ${item.to}`],
         ['Дата й час', new Date(item.timestamp).toLocaleString('uk-UA')]
     ];
 

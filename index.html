@@ -58,7 +58,7 @@
 
             <!-- точка монтування Vue. Тут застосунок сам малює компонент ConverterForm (js/app.js) -->
             <div id="app">
-                <converter-form :rates="rates" @save="onSave" @pair-change="onPairChange"></converter-form>
+                <converter-form :rates="rates" :category="category" @save="onSave" @pair-change="onPairChange"></converter-form>
             </div>
 
             <!--
