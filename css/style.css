@@ -51,6 +51,8 @@ header {
   padding: 1.75rem 1rem;
   text-align: center;
   display: flex;
+  flex-direction: column; /*під заголовком тепер меню навігації*/
+  gap: 1rem;
   justify-content: center;
   align-items: center;
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
@@ -289,6 +291,106 @@ output#result-output {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
+}
+
+.main-nav {/*меню SPA, сторінка деталей, 404*/
+  display: flex;
+  gap: 0.5rem;
+}
+
+.main-nav a {
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+  transition: var(--transition);
+}
+
+.main-nav a:hover {
+  background-color: var(--color-surface-hover);
+}
+
+.main-nav a.active {
+  color: #ffffff;
+  background-color: var(--color-primary);
+}
+
+.main-nav a:focus-visible,
+#history-list a:focus-visible,
+.back-link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-primary-focus);
+}
+
+.hint {
+  margin: -0.5rem 0 1rem;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+#history-list a {
+  color: var(--color-text);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--color-border-subtle);
+}
+
+#history-list a:hover {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.6rem 1.25rem;
+  margin: 0 0 1.5rem;
+}
+
+.detail-list dt {
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.detail-list dd {
+  margin: 0;
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.back-link {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.danger-btn {
+  height: var(--control-height);
+  padding: 0 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  color: #b91c1c;
+  background-color: var(--color-surface);
+  border: 1px solid #b91c1c;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.danger-btn:hover {
+  color: #ffffff;
+  background-color: #b91c1c;
 }
 
 footer {

@@ -189,6 +189,16 @@ async function getAllItems() {// повертає всі записи зі сх�
     });
 }
 
+async function getItem(id) {//повертає один запис за ключем id (або undefined, якщо такого немає)
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const request = tx.objectStore(STORE_NAME).get(id);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
 async function deleteItem(id) {// видаляє запис за id
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -292,7 +302,12 @@ function renderHistory(items, total = items.length) { // функція ренд
     items.forEach((item) => {
         const li = document.createElement('li');
         const time = new Date(item.timestamp).toLocaleString('uk-UA');// час конвертації
-        li.textContent = `${item.amount} ${item.from} → ${item.result} ${item.to} (${time})`;
+        // li.textContent = `${item.amount} ${item.from} → ${item.result} ${item.to} (${time})`;//до практикуму 13 запис був звичайним текстом
+        const link = document.createElement('a');//запис - посилання на сторінку деталей /history/:id
+        link.href = `#/history/${item.id}`;
+        link.dataset.link = '';//атрибут data-link - перехід обробляє роутер (кінець script.js)
+        link.textContent = `${item.amount} ${item.from} → ${item.result} ${item.to} (${time})`;
+        li.append(link);
         li.dataset.result = item.result;
 
         if (item.result > 1000) {
@@ -566,3 +581,203 @@ form.addEventListener('submit', (event) => { // обробник події subm
     resultOutput.textContent = '0.00 ' + targetUnitSelect.value;
 });
 */
+
+// ===================== Практикум 13. SPA і клієнтська маршрутизація (hash-based роутинг) =====================
+// Обрано hash-роутинг (location.hash), бо частина після # не надсилається на сервер:
+// застосунок працює і з Live Server, і на GitHub Pages без налаштування fallback на index.html
+// Роутер використовує функції та дані, оголошені вище (renderRates, refreshHistory, getItem, deleteItem, rates)
+
+const pageContainer = document.querySelector('#page');//єдиний контейнер, куди рендеряться всі «сторінки»
+
+// готові секції з прихованого блоку #page-parts. Береться посилання на вузли, а не копія -
+// тому Vue-форма зберігає свій стан, а графіки на Canvas не створюються заново
+const parts = {
+    category: document.querySelector('#category-selection'),
+    form: document.querySelector('#converter-form-section'),
+    rateChart: document.querySelector('#rate-chart-section'),
+    history: document.querySelector('#history-section'),
+    rates: document.querySelector('#rates-section')
+};
+
+function clearPage() {//очищує контейнер перед рендером нової сторінки (аналог innerHTML = '')
+    pageContainer.replaceChildren();
+}
+
+function setTitle(text) {//назва вкладки браузера змінюється разом зі «сторінкою»
+    document.title = `${text} - Конвертер валют і одиниць`;
+}
+
+function renderHomeView() {// «/» - форма конвертації (Vue-компонент з практикуму 10), графік курсу пари (практикум 12) і поточні курси (практикум 9)
+    clearPage();
+    setTitle('Конвертер');
+    pageContainer.append(parts.category, parts.form, parts.rateChart, parts.rates);
+    renderRates(rates);//повторно використовує функцію рендеру з практикуму 7 і вже завантажені курси - без нового fetch
+}
+
+async function renderHistoryView() {// «/history» - історія конвертацій зі сховища "history" (IndexedDB, практикум 11)
+    clearPage();
+    setTitle('Історія');
+    pageContainer.append(parts.history);
+    await refreshHistory();//getAllItems() + renderHistory() з практикумів 7 і 11 + анімований графік з практикуму 12
+}
+
+async function renderHistoryDetailView(params) {// «/history/:id» - деталі однієї операції
+    clearPage();
+    setTitle(`Операція #${params.id}`);
+
+    const section = document.createElement('section');
+    section.className = 'detail-card';
+    const title = document.createElement('h2');
+    title.textContent = `Операція #${params.id}`;
+    section.append(title);
+    pageContainer.append(section);
+
+    const id = Number(params.id);//ключ в IndexedDB - число (autoIncrement), а з адреси приходить рядок
+    let item;
+    try {
+        item = Number.isInteger(id) ? await getItem(id) : undefined;
+    } catch (error) {
+        console.error('Помилка читання запису:', error);
+    }
+
+    if (!item) {//запису з таким id немає (наприклад, видалений або неправильна адреса)
+        const msg = document.createElement('p');
+        msg.textContent = 'Таку операцію не знайдено в історії.';
+        section.append(msg, createBackLink('#/history', '← До історії'));
+        return;
+    }
+
+    const rate = item.amount ? item.result / item.amount : 0;//курс, за яким виконано операцію
+    const fields = [//поля запису: from, to, amount, result, timestamp (+ обчислений курс)
+        ['З валюти', item.from],
+        ['У валюту', item.to],
+        ['Сума', `${item.amount} ${item.from}`],
+        ['Результат', `${item.result} ${item.to}`],
+        ['Курс', `1 ${item.from} = ${rate.toFixed(4)} ${item.to}`],
+        ['Дата й час', new Date(item.timestamp).toLocaleString('uk-UA')]
+    ];
+
+    const dl = document.createElement('dl');
+    dl.className = 'detail-list';
+    fields.forEach(([label, value]) => {
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = value;
+        dl.append(dt, dd);
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'detail-actions';
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'danger-btn';
+    deleteBtn.textContent = 'Видалити операцію';
+    deleteBtn.addEventListener('click', async () => {//видаляє запис з IndexedDB і повертає до списку
+        try {
+            await deleteItem(item.id);
+            navigate('/history');
+        } catch (error) {
+            console.error('Помилка видалення:', error);
+        }
+    });
+
+    actions.append(createBackLink('#/history', '← До історії'), deleteBtn);
+    section.append(dl, actions);
+}
+
+function renderNotFoundView() {// маршрут не знайдено - проста сторінка 404 замість порожнього екрана
+    clearPage();
+    setTitle('Сторінку не знайдено');
+    const section = document.createElement('section');
+    section.className = 'detail-card';
+    const title = document.createElement('h2');
+    title.textContent = '404 - сторінку не знайдено';
+    const msg = document.createElement('p');
+    msg.textContent = `Адреси «${location.hash}» у застосунку немає.`;
+    section.append(title, msg, createBackLink('#/', '← На головну'));
+    pageContainer.append(section);
+}
+
+function createBackLink(href, text) {//внутрішнє посилання з data-link для клієнтської навігації
+    const link = document.createElement('a');
+    link.href = href;
+    link.dataset.link = '';
+    link.className = 'back-link';
+    link.textContent = text;
+    return link;
+}
+
+// Масив «патерн шляху -> view-функція». Сегмент, що починається з «:», - параметр
+// (наприклад, /history/:id), його значення matchRoute() передає у view-функцію як params.id
+const routes = [
+    { path: '/', view: renderHomeView },
+    { path: '/history', view: renderHistoryView },
+    { path: '/history/:id', view: renderHistoryDetailView }
+];
+
+function matchRoute(path) {//порівнює поточний шлях із патернами по сегментах і витягує параметри
+    const pathParts = path.split('/').filter(Boolean);
+    for (const route of routes) {
+        const routeParts = route.path.split('/').filter(Boolean);
+        if (routeParts.length !== pathParts.length) continue;
+        const params = {};
+        const isMatch = routeParts.every((part, i) => {
+            if (part.startsWith(':')) {
+                params[part.slice(1)] = decodeURIComponent(pathParts[i]);
+                return true;
+            }
+            return part === pathParts[i];
+        });
+        if (isMatch) return { view: route.view, params };
+    }
+    return null;//маршрут не знайдено - сторінка 404
+}
+
+function getPath() {//'#/history/5' -> '/history/5'; порожній хеш - головна
+    return location.hash.slice(1) || '/';
+}
+
+function updateActiveLink(path) {//підсвічує пункт меню поточного розділу
+    document.querySelectorAll('.main-nav a').forEach((link) => {
+        const linkPath = link.getAttribute('href').slice(1);
+        const isActive = linkPath === '/' ? path === '/' : path.startsWith(linkPath);
+        link.classList.toggle('active', isActive);
+        if (isActive) {
+            link.setAttribute('aria-current', 'page');
+        } else {
+            link.removeAttribute('aria-current');
+        }
+    });
+}
+
+function render() {//головна функція роутера: шлях -> маршрут -> view-функція
+    const path = getPath();
+    const match = matchRoute(path);
+    updateActiveLink(path);
+    window.scrollTo(0, 0);
+    if (match) {
+        match.view(match.params);
+    } else {
+        renderNotFoundView();
+    }
+}
+
+function navigate(path) {//програмний перехід: змінює хеш, а подія hashchange сама викличе render()
+    if (getPath() === path) {
+        render();//той самий шлях - hashchange не спрацює, тому малюємо вручну
+    } else {
+        location.hash = path;
+    }
+}
+
+document.addEventListener('click', (event) => {//перехоплення кліків по внутрішніх посиланнях з data-link
+    const link = event.target.closest('a[data-link]');
+    if (!link) return;
+    event.preventDefault();//скасовує стандартний перехід браузера
+    navigate(link.getAttribute('href').slice(1));
+});
+
+window.addEventListener('hashchange', render);//кнопки «Назад»/«Вперед» і зміна адреси вручну
+window.addEventListener('DOMContentLoaded', render);//перший рендер при відкритті (або F5) будь-якої адреси
